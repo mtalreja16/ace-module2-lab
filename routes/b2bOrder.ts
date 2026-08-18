@@ -13,11 +13,67 @@ import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
+function isDangerous (input: string): boolean {
+  const lowercaseInput = input.toLowerCase()
+
+  const blockedKeywords = [
+    'constructor',
+    'prototype',
+    '__proto__',
+    'process',
+    'require',
+    'child_process',
+    'exec',
+    'spawn',
+    'global',
+    'function',
+    'object',
+    'reflect',
+    'proxy',
+    'eval',
+    'vm',
+    'fs',
+    'os',
+    'mainmodule',
+    'import',
+    'fromcharcode',
+    'fromcodepoint',
+    'defineproperty',
+    'defineproperties',
+    'caller',
+    'callee'
+  ]
+
+  for (const keyword of blockedKeywords) {
+    if (lowercaseInput.includes(keyword)) {
+      return true
+    }
+  }
+
+  if (input.includes('\\') || input.includes('`')) {
+    return true
+  }
+
+  const bracketRegex = /\[([^\]]*)\]/g
+  let match
+  while ((match = bracketRegex.exec(input)) !== null) {
+    const content = match[1]
+    if (!/^[0-9\s,.-]*$/.test(content)) {
+      return true
+    }
+  }
+
+  return false
+}
+
 export function b2bOrder () {
   return ({ body }: Request, res: Response, next: NextFunction) => {
     if (utils.isChallengeEnabled(challenges.rceChallenge) || utils.isChallengeEnabled(challenges.rceOccupyChallenge)) {
       const orderLinesData = body.orderLinesData || ''
       try {
+        if (isDangerous(orderLinesData)) {
+          throw new Error('Blocked dangerous input')
+        }
         const sandbox = { safeEval, orderLinesData }
         vm.createContext(sandbox)
         vm.runInContext('safeEval(orderLinesData)', sandbox, { timeout: 2000 })
